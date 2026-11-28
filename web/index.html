@@ -367,7 +367,7 @@
     <h2>1. Демка</h2>
     <div class="row">
       <div>
-        <label for="demo">Из папки сервера</label>
+        <label for="demo">Мои демки</label>
         <select id="demo"></select>
       </div>
       <div>
@@ -725,7 +725,7 @@ const EN = {
   "Админ": "Admin",
   // 1. демка
   "1. Демка": "1. Demo",
-  "Из папки сервера": "From the server folder",
+  "Мои демки": "My demos",
   "Или загрузить .dem / .dem.zst / .dem.bz2": "Or upload .dem / .dem.zst / .dem.bz2",
   "Разобрать демку": "Analyze demo",
   "— нет демок —": "— no demos —",
@@ -945,6 +945,11 @@ const EN = {
     "The demo was recorded by a newer CS2 build (patch {patch}) than the server-side parser knows. Update cs2-cutter.",
   "Удалить демку {name} с хоста {host}? Файл, архив и копия для CS2 удаляются навсегда.":
     "Delete demo {name} from host {host}? The file, the archive and the CS2 copy are removed for good.",
+  "Удалить демку {name}? Она удаляется из хранилища навсегда.":
+    "Delete demo {name}? It is removed from storage for good.",
+  "Загружаю {name}… {pct}%": "Uploading {name}… {pct}%",
+  "Загружено, разбираю демку…": "Uploaded, analyzing the demo…",
+  "файл больше {mb} МБ": "the file is larger than {mb} MB",
   "Покадровый рендер, fps": "Frame-by-frame render, fps",
   "Частота готового клипа, fps": "Final clip frame rate, fps",
   "Потолок битрейта": "Bitrate ceiling",
@@ -1297,9 +1302,37 @@ async function checkLibrarySession() {
 }
 
 // ---------- демки ----------
-// Демки собираются со всех хостов: у каждой свой. В <select> значением
-// идёт индекс в state.demos, а не id — id на разных хостах могут совпасть.
+// Демки хранит библиотека (/api/demo-library, диск или R2): они не привязаны
+// к хосту, и разбор с задачей уходят на любой свободный — тот скачает демку
+// себе сам. У такой демки host = null; хост выбирается при разборе и дальше
+// запоминается в state.demoHost (у него уже лежит скачанная копия).
+// Старый путь — демки на самих хостах — остаётся на случай библиотеки без
+// этого роута (рендер в режиме «всё в одном»). В <select> значением идёт
+// индекс в state.demos, а не id — id на разных хостах могут совпасть.
+state.demoLib = null;     // true — демки в библиотеке, false — на хостах
+
 async function loadDemos(select) {
+  if (state.demoLib !== false) {
+    try {
+      const res = await authFetch(lib("/api/demo-library"));
+      if (res.ok) {
+        const body = await res.json();
+        state.demoLib = true;
+        state.demoLimits = body.limits;
+        state.demos = body.demos.map((d) => ({ host: null, d }));
+        return renderDemoSelect(select);
+      }
+      if (res.status === 404 || res.status === 405) state.demoLib = false;
+    } catch (err) {
+      if (String(err && err.message) === "не авторизован") throw err;
+    }
+    // Библиотека не ответила, но и не сказала «роута нет» — не переключаемся
+    // на хосты насовсем: в следующий раз спросим снова.
+    if (state.demoLib !== false) {
+      state.demos = [];
+      return renderDemoSelect(select);
+    }
+  }
   const perHost = await Promise.all(hosts.list.map(async (host) => {
     try {
       const demos = await (await authFetch(host + "/api/demos")).json();
@@ -1310,6 +1343,10 @@ async function loadDemos(select) {
     }
   }));
   state.demos = perHost.flat();
+  renderDemoSelect(select);
+}
+
+function renderDemoSelect(select) {
   const sel = $("demo");
   sel.innerHTML = state.demos.length
     ? state.demos.map(({ d }, i) => `<option value="${i}" title="${esc(d.filename)}">${esc(demoLabel(d))}</option>`).join("")
@@ -1332,7 +1369,7 @@ function demoLabel(d) {
 }
 
 function jobDemoLabel(j) {
-  const it = state.demos.find((x) => x.host === j._host && x.d.id === j.demo_id);
+  const it = state.demos.find((x) => (x.host === null || x.host === j._host) && x.d.id === j.demo_id);
   return it ? demoLabel(it.d) : j.demo_id;
 }
 
@@ -1344,6 +1381,8 @@ function prettyMap(m) {
 $("upload").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+  e.target.value = "";      // та же демка ещё раз — тоже событие change
+  if (state.demoLib !== false) return uploadDemoToLibrary(file);
   $("demo-hint").textContent = t("Загружаю {name}…", { name: file.name });
   const fd = new FormData();
   fd.append("file", file);
@@ -1362,12 +1401,61 @@ $("upload").onchange = async (e) => {
   }
 };
 
+// Демка — в библиотеку (с полосой: архив премьера весит 100+ МБ), потом
+// сразу разбор на свободном хосте, как было при заливке на хост.
+async function uploadDemoToLibrary(file) {
+  const hint = $("demo-hint");
+  const lim = state.demoLimits;
+  if (lim && file.size > lim.max_upload_mb * 1024 * 1024) {
+    hint.textContent = t("Ошибка загрузки: ") + t("файл больше {mb} МБ", { mb: lim.max_upload_mb });
+    return;
+  }
+  const fd = new FormData();
+  fd.append("file", file);
+  // Дата матча: в самой демке её нет, у файла на диске — есть.
+  if (file.lastModified) fd.append("played_at", String(file.lastModified / 1000));
+  $("upload").disabled = true;
+  try {
+    hint.textContent = t("Загружаю {name}… {pct}%", { name: file.name, pct: 0 });
+    const d = await xhrUpload(lib("/api/demo-library"), fd, (pct) => {
+      hint.textContent = t("Загружаю {name}… {pct}%", { name: file.name, pct });
+    });
+    await loadDemos({ host: null, id: d.id });
+    hint.textContent = t("Загружено, разбираю демку…");
+    await analyzeDemo({ host: null, d });
+  } catch (err) {
+    hint.textContent = t("Ошибка загрузки: ") + err.message;
+  } finally {
+    $("upload").disabled = false;
+  }
+}
+
+async function analyzeDemo(item) {
+  // Демка библиотеки разбирается на свободном хосте; он же потом и режет её —
+  // копия у него уже скачана и распакована.
+  const host = item.host || await pickHost();
+  const url = `${host}/api/demo/${encodeURIComponent(item.d.id)}/players`;
+  const res = await authFetch(url);
+  if (!res.ok) throw new Error(await errText(res));
+  const info = await res.json();
+  showPlayers(info, host);
+  $("demo-hint").textContent = info.problem
+    ? demoProblemText(info.problem)
+    : t("{rounds} раундов, игроков: {players}", { rounds: info.total_rounds, players: info.players.length });
+  return info;
+}
+
 $("analyze").onclick = async () => {
   const item = state.demos[$("demo").value];
   if (!item) return;
   $("analyze").disabled = true;
   $("demo-hint").textContent = t("Разбираю демку (может занять минуту)…");
   try {
+    if (!item.host) {
+      await analyzeDemo(item);
+      $("analyze").disabled = false;
+      return;
+    }
     const url = `${item.host}/api/demo/${encodeURIComponent(item.d.id)}/players`;
     const info = await (await authFetch(url)).json();
     showPlayers(info, item.host);
@@ -1388,11 +1476,18 @@ $("demo-delete").onclick = async () => {
   const item = state.demos[$("demo").value];
   if (!item) return;
   const label = demoLabel(item.d);
-  if (!confirm(t("Удалить демку {name} с хоста {host}? Файл, архив и копия для CS2 удаляются навсегда.",
-                 { name: label, host: item.host }))) return;
+  const question = item.host
+    ? t("Удалить демку {name} с хоста {host}? Файл, архив и копия для CS2 удаляются навсегда.",
+        { name: label, host: item.host })
+    : t("Удалить демку {name}? Она удаляется из хранилища навсегда.", { name: label });
+  if (!confirm(question)) return;
   $("demo-delete").disabled = true;
   try {
-    const url = `${item.host}/api/demo/${encodeURIComponent(item.d.id)}`;
+    // Демка библиотеки удаляется в библиотеке; копию на хосте он уберёт сам
+    // по сроку (идущей задаче она ещё нужна).
+    const url = item.host
+      ? `${item.host}/api/demo/${encodeURIComponent(item.d.id)}`
+      : lib(`/api/demo-library/${encodeURIComponent(item.d.id)}`);
     const res = await authFetch(url, { method: "DELETE" });
     if (!res.ok) throw new Error(await errText(res));
     // Разбор этой демки больше не к чему привязать — прячем карточки, иначе
@@ -1896,11 +1991,15 @@ function openPreview(frag) {
 // XHR, а не fetch: у fetch нет прогресса отправки, а ролики здесь под сотню
 // мегабайт — без полосы непонятно, идёт загрузка или всё зависло.
 function uploadFragment(file, onProgress) {
+  const fd = new FormData();
+  fd.append("file", file);
+  return xhrUpload(lib("/api/library/upload"), fd, onProgress);
+}
+
+function xhrUpload(url, fd, onProgress) {
   return new Promise((resolve, reject) => {
-    const fd = new FormData();
-    fd.append("file", file);
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", lib("/api/library/upload"));
+    xhr.open("POST", url);
     xhr.setRequestHeader("Accept-Language", LANG);
     const token = getToken();
     if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
