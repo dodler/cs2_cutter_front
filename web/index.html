@@ -57,6 +57,9 @@
     border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; width: 100%;
   }
   input[type=file] { padding: 7px; }
+  /* Ссылка на матч и кнопка в одну строку: кнопка по тексту, поле — остальное. */
+  .url-row { display: flex; gap: 8px; }
+  .url-row button { width: auto; white-space: nowrap; }
   /* Чекбокс: input выше растянут на всю ширину, для галки это не нужно. */
   .check { display: flex; align-items: center; gap: 8px; margin: 0;
            padding: 9px 0; color: var(--text); font-size: 14px; }
@@ -373,6 +376,13 @@
       <div>
         <label for="upload">Или загрузить .dem / .dem.zst / .dem.bz2</label>
         <input type="file" id="upload" accept=".dem,.zst,.bz2">
+      </div>
+    </div>
+    <div id="demo-url-box" style="margin-top:14px">
+      <label for="demo-url">Или ссылка на матч Leetify либо на демку (кнопка «Download demo» на csstats.gg)</label>
+      <div class="url-row">
+        <input type="url" id="demo-url" placeholder="https://leetify.com/app/match-details/… или http://replay….valve.net/730/….dem.bz2">
+        <button id="demo-url-go">Скачать</button>
       </div>
     </div>
     <div class="actions">
@@ -726,6 +736,13 @@ const EN = {
   // 1. демка
   "1. Демка": "1. Demo",
   "Мои демки": "My demos",
+  "Или ссылка на матч Leetify либо на демку (кнопка «Download demo» на csstats.gg)":
+    "Or a Leetify match link or a demo link (the «Download demo» button on csstats.gg)",
+  "https://leetify.com/app/match-details/… или http://replay….valve.net/730/….dem.bz2":
+    "https://leetify.com/app/match-details/… or http://replay….valve.net/730/….dem.bz2",
+  "Скачиваю демку по ссылке (до минуты)…": "Downloading the demo from the link (up to a minute)…",
+  "Демка скачана, разбираю…": "Demo downloaded, analyzing…",
+  "Не удалось скачать: ": "Download failed: ",
   "Или загрузить .dem / .dem.zst / .dem.bz2": "Or upload .dem / .dem.zst / .dem.bz2",
   "Разобрать демку": "Analyze demo",
   "— нет демок —": "— no demos —",
@@ -1347,6 +1364,8 @@ async function loadDemos(select) {
 }
 
 function renderDemoSelect(select) {
+  // По ссылке качает библиотека — в старом режиме (демки на хостах) некому.
+  $("demo-url-box").style.display = state.demoLib === false ? "none" : "";
   const sel = $("demo");
   sel.innerHTML = state.demos.length
     ? state.demos.map(({ d }, i) => `<option value="${i}" title="${esc(d.filename)}">${esc(demoLabel(d))}</option>`).join("")
@@ -1429,6 +1448,37 @@ async function uploadDemoToLibrary(file) {
     $("upload").disabled = false;
   }
 }
+
+// Демка по ссылке: качает библиотека (Leetify или сервер повторов Valve),
+// ответ приходит, когда файл уже в хранилище, — дальше как после загрузки.
+// Та же ссылка второй раз отдаёт уже скачанную демку.
+async function importDemoByUrl() {
+  const input = $("demo-url");
+  const url = input.value.trim();
+  if (!url) return input.focus();
+  const hint = $("demo-hint");
+  $("demo-url-go").disabled = input.disabled = true;
+  hint.textContent = t("Скачиваю демку по ссылке (до минуты)…");
+  try {
+    const res = await authFetch(lib("/api/demo-library/import"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) throw new Error(await errText(res));
+    const d = await res.json();
+    input.value = "";
+    await loadDemos({ host: null, id: d.id });
+    hint.textContent = t("Демка скачана, разбираю…");
+    await analyzeDemo({ host: null, d });
+  } catch (err) {
+    hint.textContent = t("Не удалось скачать: ") + err.message;
+  } finally {
+    $("demo-url-go").disabled = input.disabled = false;
+  }
+}
+$("demo-url-go").onclick = importDemoByUrl;
+$("demo-url").onkeydown = (e) => { if (e.key === "Enter") importDemoByUrl(); };
 
 async function analyzeDemo(item) {
   // Демка библиотеки разбирается на свободном хосте; он же потом и режет её —
