@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "CS2 Cutter — Импорт демок",
+  "version": "1.0.0",
+  "description": "Отправка демок CS2 с FACEIT и Leetify в библиотеку CS2 Cutter в один клик.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "CS2 Cutter",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "downloads",
+    "activeTab",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.faceit.com/*",
+        "https://faceit.com/*"
+      ],
+      "js": ["content/common.js", "content/faceit.js"],
+      "css": ["content/widget.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://leetify.com/*",
+        "https://www.leetify.com/*"
+      ],
+      "js": ["content/common.js", "content/leetify.js"],
+      "css": ["content/widget.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "cs2-cutter-ext@cs2cutter.local",
+      "strict_min_version": "109.0"
+    }
+  }
+}

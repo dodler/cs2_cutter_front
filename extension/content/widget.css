@@ -1,0 +1,83 @@
+/* Плавающая кнопка CS2 Cutter на страницах матчей FACEIT и Leetify. */
+#cs2c-widget {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483640;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+#cs2c-widget .cs2c-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid rgba(240, 165, 0, 0.55);
+  border-radius: 10px;
+  background: #161922;
+  color: #f3f5f9;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+#cs2c-widget .cs2c-btn:hover:not(:disabled) {
+  background: #1e2330;
+  border-color: #f0a500;
+  transform: translateY(-1px);
+}
+
+#cs2c-widget .cs2c-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+#cs2c-widget .cs2c-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f0a500;
+  flex-shrink: 0;
+}
+
+#cs2c-widget .cs2c-btn.cs2c-ok .cs2c-dot {
+  background: #2ecc71;
+}
+
+#cs2c-widget .cs2c-btn.cs2c-err .cs2c-dot {
+  background: #e74c3c;
+}
+
+#cs2c-widget .cs2c-note {
+  max-width: 340px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #161922;
+  border: 1px solid #2b3244;
+  color: #d7dce6;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+#cs2c-widget .cs2c-note.cs2c-err {
+  border-color: rgba(231, 76, 60, 0.65);
+  color: #ffb8b0;
+}
+
+#cs2c-widget .cs2c-note.cs2c-ok {
+  border-color: rgba(46, 204, 113, 0.6);
+  color: #baf2cf;
+}
+
+#cs2c-widget .cs2c-note a {
+  color: #f0a500;
+  text-decoration: underline;
+  margin-left: 6px;
+}

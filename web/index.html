@@ -812,6 +812,9 @@ const EN = {
   // задачи
   "Задачи": "Jobs",
   "Задач пока нет.": "No jobs yet.",
+  "Активных задач нет.": "No active jobs.",
+  "Показать завершённые ({n})": "Show finished ({n})",
+  "Скрыть завершённые ({n})": "Hide finished ({n})",
   "в библиотеке": "in library",
   "Останавливаю…": "Stopping…",
   "Остановить": "Stop",
@@ -1045,7 +1048,7 @@ for (const b of document.querySelectorAll(".lang-switch")) {
 }
 translateDom(document.body);
 
-const state = { demoId: null, demoHost: null, demos: [], player: null, queuedRounds: new Map(), jobs: new Map(),
+const state = { demoId: null, demoHost: null, demos: [], player: null, queuedRounds: new Map(), jobs: new Map(), showInactiveJobs: false,
                 editClips: [], role: null, billing: null, es: [] };
 // Запущено ли приложение и его таймеры: выход всё это сбрасывает, иначе
 // после повторного входа initApp() не делал ничего, а старые таймеры
@@ -1707,13 +1710,13 @@ async function cutRound(round, btn) {
   }
 }
 
+function isActiveJob(j) {
+  return j.status === "pending" || j.status === "processing";
+}
+
 function renderJob(job) {
   state.jobs.set(jobKey(job), job);
-  const container = $("jobs");
-  const sorted = [...state.jobs.values()].sort((a, b) => b.created_at - a.created_at);
-  container.innerHTML = sorted.map(jobHtml).join("") ||
-    `<p class='empty'>${t("Задач пока нет.")}</p>`;
-  syncRoundButtons();
+  renderJob0();
 }
 
 function jobHtml(j) {
@@ -1793,6 +1796,10 @@ $("jobs").addEventListener("click", (e) => {
   if (e.target.closest("[data-act=buy]")) openBilling();
   const stop = e.target.closest("[data-act=cancel]");
   if (stop) cancelJob(stop.dataset.key);
+  if (e.target.closest("[data-act=toggle-inactive]")) {
+    state.showInactiveJobs = !state.showInactiveJobs;
+    renderJob0();
+  }
 });
 
 // Идущая задача обрывается на ближайшей проверке (обычно секунды, во время
@@ -1848,7 +1855,24 @@ syncThirdPerson();
 
 function renderJob0() {
   const sorted = [...state.jobs.values()].sort((a, b) => b.created_at - a.created_at);
-  $("jobs").innerHTML = sorted.map(jobHtml).join("") || `<p class='empty'>${t("Задач пока нет.")}</p>`;
+  const active = sorted.filter(isActiveJob);
+  const inactive = sorted.filter((j) => !isActiveJob(j));
+  let html = active.map(jobHtml).join("");
+  if (!sorted.length) {
+    html = `<p class='empty'>${t("Задач пока нет.")}</p>`;
+  } else if (!active.length && !state.showInactiveJobs) {
+    html = `<p class='empty'>${t("Активных задач нет.")}</p>`;
+  }
+  if (inactive.length) {
+    const label = state.showInactiveJobs
+      ? t("Скрыть завершённые ({n})", { n: inactive.length })
+      : t("Показать завершённые ({n})", { n: inactive.length });
+    html += `<div class="actions" style="margin-top:8px"><button class="ghost" data-act="toggle-inactive">${esc(label)}</button></div>`;
+    if (state.showInactiveJobs) {
+      html += inactive.map(jobHtml).join("");
+    }
+  }
+  $("jobs").innerHTML = html;
   refreshEditClips();
   syncRoundButtons();
 }

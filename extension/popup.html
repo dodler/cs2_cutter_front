@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>CS2 Cutter</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 350px;
+      background: #10131a;
+      color: #eef1f7;
+      font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 14px;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #222736;
+      color: #9aa4b8;
+      font-weight: 500;
+    }
+    .badge.ok { background: rgba(46, 204, 113, 0.16); color: #6ee7a0; }
+    .badge.err { background: rgba(231, 76, 60, 0.18); color: #ff9c92; }
+
+    .card {
+      background: #171b24;
+      border: 1px solid #262c3b;
+      border-radius: 10px;
+      padding: 11px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 12px;
+      color: #9aa4b8;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    button {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #f0a500;
+      background: #f0a500;
+      color: #11141b;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { filter: brightness(1.06); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    button.ghost {
+      background: transparent;
+      color: #dce2ee;
+      border-color: #323a4d;
+      font-weight: 500;
+    }
+    button.ghost:hover:not(:disabled) { border-color: #5b6782; }
+    button.small {
+      width: auto;
+      padding: 5px 10px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    input {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid #2d3446;
+      background: #0f1218;
+      color: #eef1f7;
+      font-size: 12px;
+      margin-bottom: 7px;
+    }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row input { margin-bottom: 0; }
+
+    details summary {
+      cursor: pointer;
+      color: #9aa4b8;
+      font-size: 12px;
+      margin-top: 8px;
+      user-select: none;
+    }
+    details .fields { margin-top: 8px; }
+    label {
+      display: block;
+      font-size: 11px;
+      color: #8f99ad;
+      margin-bottom: 3px;
+    }
+
+    .status {
+      font-size: 12px;
+      margin-top: 7px;
+      color: #b7c0d1;
+      word-break: break-word;
+    }
+    .status.ok { color: #6ee7a0; }
+    .status.err { color: #ff9c92; }
+
+    .recent-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-top: 1px solid #232938;
+    }
+    .recent-item:first-child { border-top: none; padding-top: 0; }
+    .recent-name {
+      font-size: 12px;
+      color: #dce2ee;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .muted { color: #7e889e; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>CS2 Cutter</span>
+    <span id="auth-badge" class="badge">Проверка…</span>
+  </h1>
+
+  <div class="card" id="page-card">
+    <div class="card-title">Текущая страница</div>
+    <div id="page-info" class="muted">Сканирую открытую вкладку…</div>
+    <div id="page-actions" style="margin-top:8px; display:none;"></div>
+    <div id="page-status" class="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Подключение к CS2 Cutter</div>
+    <button id="sync-tab">Подключить из открытой вкладки CS2 Cutter</button>
+    <div id="auth-status" class="status"></div>
+    <details>
+      <summary>Настроить вручную</summary>
+      <div class="fields">
+        <label for="lib-base">URL библиотеки (cs2-library)</label>
+        <input id="lib-base" type="url" placeholder="http://192.168.0.5:8000">
+        <label for="ui-base">URL интерфейса (необязательно)</label>
+        <input id="ui-base" type="url" placeholder="http://192.168.0.3:8080">
+        <label for="jwt-token">JWT-токен (cs2_jwt_token)</label>
+        <input id="jwt-token" type="password" placeholder="eyJ…">
+        <button id="save-manual" class="ghost">Сохранить и проверить</button>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Отправить по ссылке или коду матча</div>
+    <div class="row">
+      <input id="manual-url" type="text" placeholder="CSGO-… или ссылка на .dem / .dem.zst">
+      <button id="manual-send" class="small">Отправить</button>
+    </div>
+    <div id="manual-status" class="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Недавние загрузки демок</div>
+    <div id="recent-list" class="muted">Загружаю…</div>
+    <div id="recent-status" class="status"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
